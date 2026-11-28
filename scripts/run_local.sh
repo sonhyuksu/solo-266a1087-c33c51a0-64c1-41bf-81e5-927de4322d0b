@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # 不使用 Docker 的本地启动方式（需要本机 Python 3.11 并已安装 requirements.txt）。
 set -euo pipefail
-cd "$(dirname "$0")"
+# 切到仓库根目录：uvicorn 需要能 import app / fake_k8s
+cd "$(dirname "$0")/.."
 
 export FAKE_K8S_SEED='[
   {"namespace": "db-maint", "name": "backup-job", "suspend": false},

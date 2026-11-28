@@ -3,7 +3,9 @@
 设计要点：
 - 工单、任务项、CronJob 引用计数全部落盘，服务重启后状态不丢；
 - 每次“先改本地状态、再调 K8s、再回写”，保证崩溃后可按原单号继续；
-- 调用方持有进程内互斥锁（单 worker / 单副本部署），数据库本身开启 WAL。
+- 调用方持有进程内互斥锁（单 worker / 单副本部署），数据库本身开启 WAL；
+- 批量处理时由服务层按批调用 :meth:`Database.commit`，把多个任务的写入
+  合并进同一个 SQLite 事务，减少 fsync 次数。
 """
 from __future__ import annotations
 
@@ -58,6 +60,14 @@ class Database:
     @property
     def conn(self) -> sqlite3.Connection:
         return self._conn
+
+    def commit(self) -> None:
+        """提交当前事务（一次真正落盘的写事务）。"""
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        """丢弃未提交的写入。进程在批次中途退出时效果相同。"""
+        self._conn.rollback()
 
     def close(self) -> None:
         self._conn.close()
