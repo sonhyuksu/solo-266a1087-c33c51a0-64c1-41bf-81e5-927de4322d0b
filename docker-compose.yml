@@ -1,0 +1,43 @@
+services:
+  fake-k8s:
+    build: .
+    image: maintenance-suspension:latest
+    command: uvicorn fake_k8s.app:app --host 0.0.0.0 --port 8001
+    environment:
+      # 替身内置的初始 CronJob（可按需修改/追加）
+      FAKE_K8S_SEED: >-
+        [
+          {"namespace": "db-maint", "name": "backup-job", "suspend": false},
+          {"namespace": "db-maint", "name": "cleanup-job", "suspend": false},
+          {"namespace": "db-maint", "name": "report-job", "suspend": true}
+        ]
+    ports:
+      - "8001:8001"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8001/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  maintenance-api:
+    build: .
+    image: maintenance-suspension:latest
+    depends_on:
+      fake-k8s:
+        condition: service_healthy
+    environment:
+      K8S_BASE_URL: http://fake-k8s:8001
+      K8S_TIMEOUT: "2.0"
+      DB_PATH: /data/maintenance.db
+    ports:
+      - "8000:8000"
+    volumes:
+      - maintenance-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://localhost:8000/healthz')"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  maintenance-data:
